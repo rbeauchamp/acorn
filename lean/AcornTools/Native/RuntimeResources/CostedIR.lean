@@ -220,24 +220,18 @@ public inductive CVerifyStatus where
     else .str parent seg
   | _, n => n
 
-@[expose] public def isDirectVariantOf (declName cand : Name) : Bool :=
-  AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 cand) declName
+@[expose] public def stripNonKernelCompilerSuffixes (isKernelConst : Name → Bool) :
+    Name → Name
+  | .str parent seg =>
+    if !isKernelConst (.str parent seg) && isCompilerSuffixSeg seg then
+      stripNonKernelCompilerSuffixes isKernelConst parent
+    else
+      .str parent seg
+  | n => n
 
-@[expose] public def nameSegEq : NameSeg → NameSeg → Bool
-  | .str a, .str b => a == b
-  | .num a, .num b => a == b
-  | _, _ => false
-
-@[expose] public def listStartsWithSegs : List NameSeg → List NameSeg → Bool
-  | [], _ => true
-  | _ :: _, [] => false
-  | p :: ps, x :: xs => nameSegEq p x && listStartsWithSegs ps xs
-
-@[expose] public def dropLeadingCompilerSegs : List NameSeg → List NameSeg
-  | .str seg :: rest =>
-    if isCompilerSuffixSeg seg then dropLeadingCompilerSegs rest
-    else .str seg :: rest
-  | xs => xs
+@[expose] public def appendStrSegs : Name → List String → Name
+  | base, [] => base
+  | base, seg :: rest => appendStrSegs (.str base seg) rest
 
 @[expose] public def nameOfSegsAux (acc : Name) : List NameSeg → Name
   | [] => acc
@@ -246,6 +240,55 @@ public inductive CVerifyStatus where
 
 @[expose] public def nameOfSegs (segs : List NameSeg) : Name :=
   nameOfSegsAux .anonymous segs
+
+@[expose] public def isAllAsciiDigits : List Char → Bool
+  | [] => false
+  | [c] => c.isDigit
+  | c :: rest => c.isDigit && isAllAsciiDigits rest
+
+@[expose] public def isSpecSeg (s : String) : Bool :=
+  match s.toList with
+  | 's' :: 'p' :: 'e' :: 'c' :: '_' :: rest => isAllAsciiDigits rest
+  | _ => false
+
+@[expose] public def hasSpecSeg : List NameSeg → Bool
+  | [] => false
+  | .str seg :: rest => isSpecSeg seg || hasSpecSeg rest
+  | _ :: rest => hasSpecSeg rest
+
+@[expose] public def hasSpecGrammarMarkerSeg : List NameSeg → Bool
+  | [] => false
+  | .str seg :: rest => seg == "_at_" || isSpecSeg seg || hasSpecGrammarMarkerSeg rest
+  | _ :: rest => hasSpecGrammarMarkerSeg rest
+
+@[expose] public def splitRightmostBalancedAtAux (depth : Nat)
+    (callerAcc : List NameSeg) : List NameSeg → Option (List NameSeg × List NameSeg)
+  | [] => none
+  | .str seg :: revRest =>
+    if seg == "_at_" then
+      if depth == 0 then
+        let calleeSegs := revRest.reverse
+        if calleeSegs.isEmpty || callerAcc.isEmpty then none
+        else some (calleeSegs, callerAcc)
+      else
+        splitRightmostBalancedAtAux (depth - 1) (.str "_at_" :: callerAcc) revRest
+    else
+      let nextDepth := if isSpecSeg seg then depth + 1 else depth
+      splitRightmostBalancedAtAux nextDepth (.str seg :: callerAcc) revRest
+  | .num n :: revRest =>
+    splitRightmostBalancedAtAux depth (.num n :: callerAcc) revRest
+
+@[expose] public def splitOuterSpec? (n : Name) : Option (Name × Name × String) :=
+  match n with
+  | .str inner specSeg =>
+    if isSpecSeg specSeg then
+      match splitRightmostBalancedAtAux 0 [] (nameSegs inner).reverse with
+      | some (calleeSegs, callerSegs) =>
+        some (nameOfSegs calleeSegs, nameOfSegs callerSegs, specSeg)
+      | none => none
+    else
+      none
+  | _ => none
 
 @[expose] public def takeBeforeAtSegs : List NameSeg → Option (List NameSeg)
   | [] => none
@@ -266,11 +309,22 @@ public inductive CVerifyStatus where
       [.str parent seg]
   | _, n => [n]
 
+@[expose] public def specAllCalleeBasesAux : Nat → Name → List Name
+  | 0, _ => []
+  | fuel + 1, fn =>
+    let stripped := stripCompilerSuffixesAux 8 fn
+    match splitOuterSpec? stripped with
+    | some (callee, _, _) =>
+      compilerSuffixChainAux 8 callee ++ specAllCalleeBasesAux fuel callee
+    | none => []
+
 @[expose] public def irNameAttrCandidates (fn : Name) : List Name :=
   let direct := compilerSuffixChainAux 8 fn
-  match specLhsRaw? fn with
-  | some lhs => direct ++ compilerSuffixChainAux 8 lhs
-  | none => direct
+  let specCands := specAllCalleeBasesAux 8 fn ++
+    match specLhsRaw? fn with
+    | some lhs => compilerSuffixChainAux 8 lhs
+    | none => []
+  direct ++ specCands
 
 @[expose] public def hasCustomCompilerLoweringNormalized (hasCSimp : Name → Bool)
     (env : Environment) (fn : Name) : Bool :=
@@ -284,57 +338,61 @@ public inductive CVerifyStatus where
     (env : Environment) (fn : Name) : Option Name :=
   (irNameAttrCandidates fn).findSome? (verifiedCompilerCtorIdxImpl? hasCSimp env)
 
-@[expose] public def splitAtSegsAux (cur : List NameSeg) : List NameSeg → List (List NameSeg)
-  | [] => [cur.reverse]
-  | .str "_at_" :: rest => cur.reverse :: splitAtSegsAux [] rest
-  | seg :: rest => splitAtSegsAux (seg :: cur) rest
+@[expose] public def isDirectVariantOfWith (isKernelConst : Name → Bool)
+    (declName cand : Name) : Bool :=
+  AcornArtifacts.nameEq cand declName ||
+    AcornArtifacts.nameEq (stripNonKernelCompilerSuffixes isKernelConst cand) declName
 
-@[expose] public def isSpecSeg (s : String) : Bool :=
-  hasStrPrefix s "spec_"
+@[expose] public def isDirectVariantOf (declName cand : Name) : Bool :=
+  isDirectVariantOfWith (fun _ => false) declName cand
 
-@[expose] public def stripSpecAndCompilerSuffixesAux : Nat → Name → Name
-  | 0, n => n
-  | fuel + 1, .str parent seg =>
-    if isCompilerSuffixSeg seg || isSpecSeg seg then
-      stripSpecAndCompilerSuffixesAux fuel parent
+@[expose] public def isValidSpecTreeAux (isKernelConst : Name → Bool) : Nat → Name → Bool
+  | 0, _ => false
+  | fuel + 1, n =>
+    let core := stripNonKernelCompilerSuffixes isKernelConst n
+    if isKernelConst core then
+      !hasSpecGrammarMarkerSeg (nameSegs core)
     else
-      .str parent seg
-  | _, n => n
+      match splitOuterSpec? core with
+      | some (callee, caller, _) =>
+        isValidSpecTreeAux isKernelConst fuel callee &&
+          isValidSpecTreeAux isKernelConst fuel caller
+      | none =>
+        !hasSpecGrammarMarkerSeg (nameSegs core)
 
-@[expose] public def hasSpecSeg : List NameSeg → Bool
-  | [] => false
-  | .str seg :: rest => isSpecSeg seg || hasSpecSeg rest
-  | _ :: rest => hasSpecSeg rest
+@[expose] public def isSpecVariantOfWithAux (isKernelConst : Name → Bool)
+    (declName : Name) : Nat → Name → Bool
+  | 0, _ => false
+  | fuel + 1, cand =>
+    let core := stripNonKernelCompilerSuffixes isKernelConst cand
+    if isKernelConst core then
+      false
+    else
+      match splitOuterSpec? core with
+      | some (callee, caller, _) =>
+        isValidSpecTreeAux isKernelConst fuel callee &&
+        isValidSpecTreeAux isKernelConst fuel caller &&
+        (isDirectVariantOfWith isKernelConst declName callee ||
+          isDirectVariantOfWith isKernelConst declName caller ||
+          isSpecVariantOfWithAux isKernelConst declName fuel callee ||
+          isSpecVariantOfWithAux isKernelConst declName fuel caller)
+      | none => false
 
-@[expose] public def specContextMatchAfterDecl (tail : List NameSeg) : Bool :=
-  match dropLeadingCompilerSegs tail with
-  | .str "_at_" :: afterAt => hasSpecSeg afterAt
-  | .str seg :: _ => isSpecSeg seg
-  | _ => false
-
-@[expose] public def specLhsMatches (declSegs candSegs : List NameSeg) : Bool :=
-  listStartsWithSegs declSegs candSegs &&
-    match dropLeadingCompilerSegs (candSegs.drop declSegs.length) with
-    | .str "_at_" :: afterAt => hasSpecSeg afterAt
-    | _ => false
-
-@[expose] public def specRhsMatchesAux (declSegs : List NameSeg) : List NameSeg → Bool
-  | [] => false
-  | .str "_at_" :: rest =>
-    (listStartsWithSegs declSegs rest &&
-      specContextMatchAfterDecl (rest.drop declSegs.length)) ||
-    specRhsMatchesAux declSegs rest
-  | _ :: rest => specRhsMatchesAux declSegs rest
+@[expose] public def isSpecVariantOfWith (isKernelConst : Name → Bool)
+    (declName cand : Name) : Bool :=
+  if (nameSegs declName).isEmpty then false
+  else isSpecVariantOfWithAux isKernelConst declName 8 cand
 
 @[expose] public def isSpecVariantOf (declName cand : Name) : Bool :=
-  let declSegs := nameSegs declName
-  if declSegs.isEmpty then false
-  else
-    let candSegs := nameSegs cand
-    specLhsMatches declSegs candSegs || specRhsMatchesAux declSegs candSegs
+  isSpecVariantOfWith (fun _ => false) declName cand
+
+@[expose] public def isCompiledVariantOfWith (isKernelConst : Name → Bool)
+    (declName cand : Name) : Bool :=
+  isDirectVariantOfWith isKernelConst declName cand ||
+    isSpecVariantOfWith isKernelConst declName cand
 
 @[expose] public def isCompiledVariantOf (declName cand : Name) : Bool :=
-  isDirectVariantOf declName cand || isSpecVariantOf declName cand
+  isCompiledVariantOfWith (fun _ => false) declName cand
 
 @[expose] public def isKernelAuxSuffix (s : String) : Bool :=
   s == "_sunfold" || s == "_unsafe_rec" || s == "_f" || s == "_unary"
@@ -782,6 +840,18 @@ public structure CostedIRSummary where
   | some dMod, some tMod => AcornArtifacts.nameEq dMod tMod
   | _, _ => false
 
+@[expose] public def isExactAllowedCostedCombinatorInlinedIR (c : Name) : Bool :=
+  allowedCostedCombinatorInlinedIRNames.any (AcornArtifacts.nameEq c ·)
+
+@[expose] public def isExactAllowedCostedCombinatorSpecLhsIR (c : Name) : Bool :=
+  isExactAllowedCostedCombinatorInlinedIR c ||
+    allowedCostedCombinatorSpecLhsIRNames.any (AcornArtifacts.nameEq c ·)
+
+@[expose] public def isExactLegacyCostedDeclExternalIRRatcheted (costedDecl callee : Name) : Bool :=
+  isLegacyCostedDeclPrefix costedDecl &&
+    legacyCostedDeclExternalIRRatchet.any fun (d, c) =>
+      AcornArtifacts.nameEq costedDecl d && AcornArtifacts.nameEq callee c
+
 @[expose] public def isAuditedCostedLhs (lu : CostedIRLookup)
     (auditedCosted : Std.TreeMap Name Name nameCmp)
     (entry : CostedDeclAudit) (ratchetOwner : Name)
@@ -790,60 +860,117 @@ public structure CostedIRSummary where
   auditedCosted.contains lhsBase ||
   lu.isCostedCombinator lhsBase ||
   isCostedLibraryHead lhsBase ||
-  (allowCombinatorInline && isAllowedCostedCombinatorSpecLhsIR lhsBase) ||
-  isLegacyCostedDeclExternalIRRatcheted entry.declName lhsBase ||
-  isLegacyCostedDeclExternalIRRatcheted ratchetOwner lhsBase
+  (allowCombinatorInline && isExactAllowedCostedCombinatorSpecLhsIR lhsBase) ||
+  isExactLegacyCostedDeclExternalIRRatcheted entry.declName lhsBase ||
+  isExactLegacyCostedDeclExternalIRRatcheted ratchetOwner lhsBase
+
+mutual
+
+@[expose] public def isAuditedSpecCalleeAux (lu : CostedIRLookup)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name)
+    (allowCombinatorInline : Bool) : Nat → Name → Bool
+  | 0, _ => false
+  | fuel + 1, callee =>
+    let base := stripNonKernelCompilerSuffixes lu.isKernelConst callee
+    if isAuditedCostedLhs lu auditedCosted entry ratchetOwner allowCombinatorInline base then
+      true
+    else if lu.isKernelConst base then
+      false
+    else
+      match splitOuterSpec? base with
+      | some (innerCallee, innerCaller, _) =>
+        isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowCombinatorInline
+          fuel innerCallee &&
+        isAuditedSpecContextAux lu auditedCosted entry ratchetOwner allowCombinatorInline
+          fuel innerCaller
+      | none => false
+
+@[expose] public def isAuditedSpecContextAux (lu : CostedIRLookup)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name)
+    (allowCombinatorInline : Bool) : Nat → Name → Bool
+  | 0, _ => false
+  | fuel + 1, ctx =>
+    let base := stripNonKernelCompilerSuffixes lu.isKernelConst ctx
+    if AcornArtifacts.nameEq base entry.declName ||
+        auditedCosted.contains base ||
+        lu.isCostedCombinator base then
+      true
+    else if lu.isKernelConst base then
+      false
+    else
+      match splitOuterSpec? base with
+      | some (cCallee, cCaller, _) =>
+        isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowCombinatorInline
+          fuel cCallee &&
+        isAuditedSpecContextAux lu auditedCosted entry ratchetOwner allowCombinatorInline
+          fuel cCaller
+      | none => false
+
+end
+
+@[expose] public def isAuditedSpecCallerInModAux (lu : CostedIRLookup)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name)
+    (allowCombinatorInline : Bool)
+    (targetMod? : Option Name) (sameModWithEntry : Bool) : Nat → Name → Bool
+  | 0, _ => false
+  | fuel + 1, caller =>
+    let base := stripNonKernelCompilerSuffixes lu.isKernelConst caller
+    if (sameModWithEntry &&
+          (AcornArtifacts.nameEq caller entry.declName ||
+            AcornArtifacts.nameEq base entry.declName)) ||
+        isAuditedCostedDeclInMod auditedCosted targetMod? caller ||
+        isAuditedCostedDeclInMod auditedCosted targetMod? base then
+      true
+    else if lu.isKernelConst base then
+      false
+    else
+      match splitOuterSpec? base with
+      | some (cCallee, cCaller, _) =>
+        isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowCombinatorInline
+          fuel cCallee &&
+        isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowCombinatorInline
+          targetMod? sameModWithEntry fuel cCaller
+      | none => false
 
 @[expose] public def isAuditedCostedTarget (lu : CostedIRLookup)
     (auditedCosted : Std.TreeMap Name Name nameCmp)
     (entry : CostedDeclAudit) (ratchetOwner : Name)
     (allowCombinatorInline : Bool) (target : Name) : Bool :=
-  let base := stripCompilerSuffixesAux 8 target
+  let base := stripNonKernelCompilerSuffixes lu.isKernelConst target
   let targetMod? := lu.declOwnerMod? target
   let sameModWithEntry := match targetMod? with
     | some tMod => AcornArtifacts.nameEq tMod entry.mod
     | none => false
-  let isNonKernel := !lu.isKernelConst target
   if lu.isCostedCombinator target then
     true
   else if sameModWithEntry &&
       (AcornArtifacts.nameEq target entry.declName ||
-       (isNonKernel && AcornArtifacts.nameEq base entry.declName)) then
+        AcornArtifacts.nameEq base entry.declName) then
     true
   else if isAuditedCostedDeclInMod auditedCosted targetMod? target ||
-      (isNonKernel && isAuditedCostedDeclInMod auditedCosted targetMod? base) then
+      isAuditedCostedDeclInMod auditedCosted targetMod? base then
     true
   else if (isLegacyCostedDeclPrefix entry.declName || isLegacyCostedDeclPrefix ratchetOwner) &&
       entry.ratchetedOps.any (fun r =>
         AcornArtifacts.nameEq r target || AcornArtifacts.nameEq r base ||
-          match specLhsRaw? target with
-          | some lhs =>
+          match splitOuterSpec? base with
+          | some (lhs, _, _) =>
             AcornArtifacts.nameEq r lhs ||
-            AcornArtifacts.nameEq r (stripCompilerSuffixesAux 8 lhs)
+            AcornArtifacts.nameEq r (stripNonKernelCompilerSuffixes lu.isKernelConst lhs)
           | none => false) then
     true
-  else if !isNonKernel then
+  else if lu.isKernelConst base then
     false
   else
-    let segs := nameSegs target
-    if !hasSpecSeg segs then
-      false
-    else
-      match specLhsRaw? target with
-      | none => false
-      | some lhsRaw =>
-        let lhsBase := stripCompilerSuffixesAux 8 lhsRaw
-        if !isAuditedCostedLhs lu auditedCosted entry ratchetOwner
-            allowCombinatorInline lhsBase then
-          false
-        else if sameModWithEntry && isSpecVariantOf entry.declName target then
-          true
-        else
-          let parts := splitAtSegsAux [] segs
-          parts.any fun part =>
-            let cand := stripSpecAndCompilerSuffixesAux 8 (nameOfSegs part)
-            isAuditedCostedDeclInMod auditedCosted targetMod? cand &&
-              isSpecVariantOf cand target
+    match splitOuterSpec? base with
+    | some (callee, caller, _) =>
+      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowCombinatorInline 8 callee &&
+      isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowCombinatorInline
+        targetMod? sameModWithEntry 8 caller
+    | none => false
 
 @[expose] public def verifyCostedPrimaries (lu : CostedIRLookup) (mod : Name)
     (allowDeclLin : Name → Name → Bool)
@@ -872,7 +999,8 @@ public structure CostedIRSummary where
   | [], verified, count, st => .ok (verified, count, st)
   | decl :: rest, verified, count, st => do
     let dName := irDeclName decl
-    if isCompiledVariantOf declName dName && !verified.any (AcornArtifacts.nameEq · dName) then
+    if isCompiledVariantOfWith lu.isKernelConst declName dName &&
+        !verified.any (AcornArtifacts.nameEq · dName) then
       if lu.hasForbiddenCustomLowering dName || (lu.verifiedCtorIdxImpl? dName).isSome then
         throw (formatName mod ++
           ": forbidden custom compiler lowering on CostedWith IR variant " ++ formatName dName)
@@ -2192,7 +2320,7 @@ public def buildEnvCostedIRLookup (env : Environment) (admittedSet : NameSet)
     hasForbiddenCustomLowering := fun fn => hasForbiddenCustomLoweringNormalized hasCSimp env fn
     verifiedCtorIdxImpl? := fun fn => verifiedCtorIdxImplNormalized? hasCSimp env fn
     isCostedCombinator := fun fn =>
-      let base := stripCompilerSuffixesAux 8 fn
+      let base := stripNonKernelCompilerSuffixes (fun n => (env.find? n).isSome) fn
       !isCostedValName base && !isCostedMkName base &&
       !isCostedInstPureName base && !isCostedElimName base &&
       match ownerOf fn with
@@ -2406,6 +2534,27 @@ public theorem buildEnvCostedIRLookup_unloaded_modDecls_noninterference
     dsimp only
     rw [hMapEq]
 
+private theorem mem_compilerSuffixChainAux_self : ∀ (fuel : Nat) (n : Name),
+    n ∈ compilerSuffixChainAux fuel n
+  | 0, _ => by simp [compilerSuffixChainAux]
+  | _ + 1, .anonymous => by simp [compilerSuffixChainAux]
+  | _ + 1, .num _ _ => by simp [compilerSuffixChainAux]
+  | _ + 1, .str p s => by
+    unfold compilerSuffixChainAux
+    split <;> simp
+
+private theorem mem_irNameAttrCandidates_direct (fn x : Name)
+    (h : x ∈ compilerSuffixChainAux 8 fn) : x ∈ irNameAttrCandidates fn := by
+  unfold irNameAttrCandidates
+  exact List.mem_append_left _ h
+
+private theorem mem_irNameAttrCandidates_spec_lhs (fn lhs x : Name)
+    (hLhs : specLhsRaw? fn = some lhs) (h : x ∈ compilerSuffixChainAux 8 lhs) :
+    x ∈ irNameAttrCandidates fn := by
+  unfold irNameAttrCandidates
+  rw [hLhs]
+  exact List.mem_append_right _ (List.mem_append_right _ h)
+
 public theorem buildEnvCostedIRLookup_inlinePrim_rejects_imported_csimp
     (env : Environment) (admittedSet : NameSet)
     (cIndexes : NameMap CFunctionIndex)
@@ -2423,18 +2572,8 @@ public theorem buildEnvCostedIRLookup_inlinePrim_rejects_imported_csimp
   have hWith : hasCSimpReplacementWith (collectImportedCSimpTargets env) env fn = true := by
     rw [hasCSimpReplacementWith_collect_eq]
     exact hCSimp
-  have hMemCand : fn ∈ irNameAttrCandidates fn := by
-    unfold irNameAttrCandidates
-    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
-      cases n with
-      | anonymous => simp [compilerSuffixChainAux]
-      | num _ _ => simp [compilerSuffixChainAux]
-      | str p s =>
-        unfold compilerSuffixChainAux
-        split <;> simp
-    cases specLhsRaw? fn with
-    | none => exact hHead fn
-    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hMemCand : fn ∈ irNameAttrCandidates fn :=
+    mem_irNameAttrCandidates_direct fn fn (mem_compilerSuffixChainAux_self 8 fn)
   have hAny : hasCustomCompilerLoweringNormalized
       (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
     unfold hasCustomCompilerLoweringNormalized
@@ -2451,18 +2590,8 @@ public theorem buildEnvCostedIRLookup_inlinePrim_rejects_implementedBy
     (hImpl : (Lean.Compiler.getImplementedBy? env fn).isSome = true) :
     (buildEnvCostedIRLookup env admittedSet cIndexes staticConstsMap modDeclsMap).isInlineCompiledPrimitive fn =
       false := by
-  have hMemCand : fn ∈ irNameAttrCandidates fn := by
-    unfold irNameAttrCandidates
-    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
-      cases n with
-      | anonymous => simp [compilerSuffixChainAux]
-      | num _ _ => simp [compilerSuffixChainAux]
-      | str p s =>
-        unfold compilerSuffixChainAux
-        split <;> simp
-    cases specLhsRaw? fn with
-    | none => exact hHead fn
-    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hMemCand : fn ∈ irNameAttrCandidates fn :=
+    mem_irNameAttrCandidates_direct fn fn (mem_compilerSuffixChainAux_self 8 fn)
   have hAny : hasCustomCompilerLoweringNormalized
       (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
     unfold hasCustomCompilerLoweringNormalized
@@ -2484,18 +2613,8 @@ public theorem buildEnvCostedIRLookup_erasedThmAux_rejects_custom_lowering
         true := by
     rw [hasCustomCompilerLoweringWith_collect_eq]
     exact hCust
-  have hMemCand : fn ∈ irNameAttrCandidates fn := by
-    unfold irNameAttrCandidates
-    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
-      cases n with
-      | anonymous => simp [compilerSuffixChainAux]
-      | num _ _ => simp [compilerSuffixChainAux]
-      | str p s =>
-        unfold compilerSuffixChainAux
-        split <;> simp
-    cases specLhsRaw? fn with
-    | none => exact hHead fn
-    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hMemCand : fn ∈ irNameAttrCandidates fn :=
+    mem_irNameAttrCandidates_direct fn fn (mem_compilerSuffixChainAux_self 8 fn)
   have hAny : hasCustomCompilerLoweringNormalized
       (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
     unfold hasCustomCompilerLoweringNormalized
@@ -2517,18 +2636,8 @@ public theorem buildEnvCostedIRLookup_parentKernelAux_rejects_custom_lowering
         true := by
     rw [hasCustomCompilerLoweringWith_collect_eq]
     exact hCust
-  have hMemCand : fn ∈ irNameAttrCandidates fn := by
-    unfold irNameAttrCandidates
-    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
-      cases n with
-      | anonymous => simp [compilerSuffixChainAux]
-      | num _ _ => simp [compilerSuffixChainAux]
-      | str p s =>
-        unfold compilerSuffixChainAux
-        split <;> simp
-    cases specLhsRaw? fn with
-    | none => exact hHead fn
-    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hMemCand : fn ∈ irNameAttrCandidates fn :=
+    mem_irNameAttrCandidates_direct fn fn (mem_compilerSuffixChainAux_self 8 fn)
   have hAny : hasCustomCompilerLoweringNormalized
       (hasCSimpReplacementWith (collectImportedCSimpTargets env) env) env fn = true := by
     unfold hasCustomCompilerLoweringNormalized
@@ -2554,32 +2663,13 @@ public theorem buildEnvCostedIRLookup_forbiddenLowering_of_imported_csimp
   have hWith : hasCSimpReplacementWith (collectImportedCSimpTargets env) env fn = true := by
     rw [hasCSimpReplacementWith_collect_eq]
     exact hCSimp
-  have hMemCand : fn ∈ irNameAttrCandidates fn := by
-    unfold irNameAttrCandidates
-    have hHead : ∀ n, n ∈ compilerSuffixChainAux 8 n := fun n => by
-      cases n with
-      | anonymous => simp [compilerSuffixChainAux]
-      | num _ _ => simp [compilerSuffixChainAux]
-      | str p s =>
-        unfold compilerSuffixChainAux
-        split <;> simp
-    cases specLhsRaw? fn with
-    | none => exact hHead fn
-    | some _ => exact List.mem_append_left _ (hHead fn)
+  have hMemCand : fn ∈ irNameAttrCandidates fn :=
+    mem_irNameAttrCandidates_direct fn fn (mem_compilerSuffixChainAux_self 8 fn)
   unfold buildEnvCostedIRLookup
   dsimp only
   unfold hasForbiddenCustomLoweringNormalized
   exact List.any_eq_true.mpr
     ⟨fn, hMemCand, hasForbiddenIntraClosureLoweringWith_of_csimp _ env fn hWith⟩
-
-private theorem mem_compilerSuffixChainAux_self : ∀ (fuel : Nat) (n : Name),
-    n ∈ compilerSuffixChainAux fuel n
-  | 0, _ => by simp [compilerSuffixChainAux]
-  | _ + 1, .anonymous => by simp [compilerSuffixChainAux]
-  | _ + 1, .num _ _ => by simp [compilerSuffixChainAux]
-  | _ + 1, .str p s => by
-    unfold compilerSuffixChainAux
-    split <;> simp
 
 private theorem stripCompilerSuffixesAux_mem_chain : ∀ (fuel : Nat) (n : Name),
     stripCompilerSuffixesAux fuel n ∈ compilerSuffixChainAux fuel n
@@ -2634,11 +2724,8 @@ public theorem buildEnvCostedIRLookup_forbiddenLowering_of_compiler_suffix
     unfold compilerSuffixChainAux
     simp only [hSfx, ↓reduceIte]
     exact List.mem_cons_of_mem _ (mem_compilerSuffixChainAux_self 7 fn)
-  have hMemCand : fn ∈ irNameAttrCandidates (.str fn seg) := by
-    unfold irNameAttrCandidates
-    cases specLhsRaw? (.str fn seg) with
-    | none => exact hInChain
-    | some _ => exact List.mem_append_left _ hInChain
+  have hMemCand : fn ∈ irNameAttrCandidates (.str fn seg) :=
+    mem_irNameAttrCandidates_direct (.str fn seg) fn hInChain
   unfold buildEnvCostedIRLookup
   dsimp only
   unfold hasForbiddenCustomLoweringNormalized
@@ -2659,11 +2746,8 @@ public theorem buildEnvCostedIRLookup_forbiddenLowering_of_stripped_variant
   have hInChain : fn ∈ compilerSuffixChainAux 8 variant := by
     rw [← hStrip]
     exact stripCompilerSuffixesAux_mem_chain 8 variant
-  have hMemCand : fn ∈ irNameAttrCandidates variant := by
-    unfold irNameAttrCandidates
-    cases specLhsRaw? variant with
-    | none => exact hInChain
-    | some _ => exact List.mem_append_left _ hInChain
+  have hMemCand : fn ∈ irNameAttrCandidates variant :=
+    mem_irNameAttrCandidates_direct variant fn hInChain
   unfold buildEnvCostedIRLookup
   dsimp only
   unfold hasForbiddenCustomLoweringNormalized
@@ -2685,10 +2769,8 @@ public theorem buildEnvCostedIRLookup_forbiddenLowering_of_spec_lhs
   have hInLhs : fn ∈ compilerSuffixChainAux 8 lhs := by
     rw [← hStrip]
     exact stripCompilerSuffixesAux_mem_chain 8 lhs
-  have hMemCand : fn ∈ irNameAttrCandidates variant := by
-    unfold irNameAttrCandidates
-    rw [hLhs]
-    exact List.mem_append_right _ hInLhs
+  have hMemCand : fn ∈ irNameAttrCandidates variant :=
+    mem_irNameAttrCandidates_spec_lhs variant lhs fn hLhs hInLhs
   unfold buildEnvCostedIRLookup
   dsimp only
   unfold hasForbiddenCustomLoweringNormalized
@@ -2710,11 +2792,8 @@ public theorem buildEnvCostedIRLookup_verifiedCtorIdxImpl_of_compiler_suffix
     unfold compilerSuffixChainAux
     simp only [hSfx, ↓reduceIte]
     exact List.mem_cons_of_mem _ (mem_compilerSuffixChainAux_self 7 fn)
-  have hMemCand : fn ∈ irNameAttrCandidates (.str fn seg) := by
-    unfold irNameAttrCandidates
-    cases specLhsRaw? (.str fn seg) with
-    | none => exact hInChain
-    | some _ => exact List.mem_append_left _ hInChain
+  have hMemCand : fn ∈ irNameAttrCandidates (.str fn seg) :=
+    mem_irNameAttrCandidates_direct (.str fn seg) fn hInChain
   unfold buildEnvCostedIRLookup
   dsimp only
   unfold verifiedCtorIdxImplNormalized?
@@ -2736,10 +2815,8 @@ public theorem buildEnvCostedIRLookup_verifiedCtorIdxImpl_of_spec_lhs
   have hInLhs : fn ∈ compilerSuffixChainAux 8 lhs := by
     rw [← hStrip]
     exact stripCompilerSuffixesAux_mem_chain 8 lhs
-  have hMemCand : fn ∈ irNameAttrCandidates variant := by
-    unfold irNameAttrCandidates
-    rw [hLhs]
-    exact List.mem_append_right _ hInLhs
+  have hMemCand : fn ∈ irNameAttrCandidates variant :=
+    mem_irNameAttrCandidates_spec_lhs variant lhs fn hLhs hInLhs
   unfold buildEnvCostedIRLookup
   dsimp only
   unfold verifiedCtorIdxImplNormalized?
@@ -2747,111 +2824,430 @@ public theorem buildEnvCostedIRLookup_verifiedCtorIdxImpl_of_spec_lhs
   rw [verifiedCompilerCtorIdxImpl_collect_eq]
   exact hImpl
 
-private theorem nameSegEq_refl : ∀ s : NameSeg, nameSegEq s s = true
-  | .str _ => by simp [nameSegEq]
-  | .num _ => by simp [nameSegEq]
+private theorem nameSegs_nameOfSegsAux : ∀ (acc : Name) (segs : List NameSeg),
+    nameSegs (nameOfSegsAux acc segs) = nameSegs acc ++ segs
+  | _, [] => by simp [nameOfSegsAux]
+  | acc, .str s :: rest => by
+    simp only [nameOfSegsAux, nameSegs_nameOfSegsAux, nameSegs, List.append_assoc,
+      List.singleton_append]
+  | acc, .num n :: rest => by
+    simp only [nameOfSegsAux, nameSegs_nameOfSegsAux, nameSegs, List.append_assoc,
+      List.singleton_append]
 
-private theorem listStartsWithSegs_append : ∀ (p xs : List NameSeg),
-    listStartsWithSegs p (p ++ xs) = true
+private theorem nameSegs_nameOfSegs (segs : List NameSeg) :
+    nameSegs (nameOfSegs segs) = segs := by
+  unfold nameOfSegs
+  rw [nameSegs_nameOfSegsAux]
+  rfl
+
+private theorem nameOfSegsAux_append (acc : Name) : ∀ (xs ys : List NameSeg),
+    nameOfSegsAux acc (xs ++ ys) = nameOfSegsAux (nameOfSegsAux acc xs) ys
   | [], _ => rfl
-  | a :: ps, xs => by
-    simp only [List.cons_append, listStartsWithSegs, nameSegEq_refl, Bool.true_and]
-    exact listStartsWithSegs_append ps xs
+  | .str s :: rest, ys => by
+    simp only [List.cons_append, nameOfSegsAux]
+    exact nameOfSegsAux_append (.str acc s) rest ys
+  | .num n :: rest, ys => by
+    simp only [List.cons_append, nameOfSegsAux]
+    exact nameOfSegsAux_append (.num acc n) rest ys
 
-private theorem hasSpecSeg_append_right : ∀ (xs ys : List NameSeg),
-    hasSpecSeg ys = true → hasSpecSeg (xs ++ ys) = true
-  | [], _, h => h
-  | .str s :: rest, ys, h => by
-    simp only [List.cons_append, hasSpecSeg, hasSpecSeg_append_right rest ys h, Bool.or_true]
-  | .num _ :: rest, ys, h => by
-    simp only [List.cons_append, hasSpecSeg]
-    exact hasSpecSeg_append_right rest ys h
+private theorem nameOfSegs_nameSegs : ∀ n : Name, nameOfSegs (nameSegs n) = n
+  | .anonymous => rfl
+  | .str p s => by
+    unfold nameSegs nameOfSegs
+    rw [nameOfSegsAux_append]
+    change nameOfSegsAux (nameOfSegs (nameSegs p)) [.str s] = .str p s
+    rw [nameOfSegs_nameSegs p]
+    rfl
+  | .num p k => by
+    unfold nameSegs nameOfSegs
+    rw [nameOfSegsAux_append]
+    change nameOfSegsAux (nameOfSegs (nameSegs p)) [.num k] = .num p k
+    rw [nameOfSegs_nameSegs p]
+    rfl
 
-private theorem specRhsMatchesAux_append_right (declSegs : List NameSeg) :
-    ∀ (xs ys : List NameSeg),
-    specRhsMatchesAux declSegs ys = true →
-    specRhsMatchesAux declSegs (xs ++ ys) = true
-  | [], _, h => h
-  | .str s :: rest, ys, h => by
-    simp only [List.cons_append]
-    by_cases hAt : s = "_at_"
-    · subst hAt
-      simp only [specRhsMatchesAux,
-        specRhsMatchesAux_append_right declSegs rest ys h, Bool.or_true]
-    · unfold specRhsMatchesAux
-      have ih := specRhsMatchesAux_append_right declSegs rest ys h
-      cases s == "_at_"
-      · simp [hAt, ih]
-      · simp [hAt, ih]
-  | .num _ :: rest, ys, h => by
-    simp only [List.cons_append, specRhsMatchesAux]
-    exact specRhsMatchesAux_append_right declSegs rest ys h
+private theorem name_eq_of_nameSegs_eq {a b : Name} (h : nameSegs a = nameSegs b) : a = b := by
+  rw [← nameOfSegs_nameSegs a, ← nameOfSegs_nameSegs b, h]
+
+private theorem hasSpecSeg_append : ∀ (xs ys : List NameSeg),
+    hasSpecSeg (xs ++ ys) = (hasSpecSeg xs || hasSpecSeg ys)
+  | [], _ => rfl
+  | .str s :: rest, ys => by
+    simp only [List.cons_append, hasSpecSeg, hasSpecSeg_append rest ys, Bool.or_assoc]
+  | .num _ :: rest, ys => by
+    simp only [List.cons_append, hasSpecSeg, hasSpecSeg_append rest ys]
+
+private theorem hasSpecGrammarMarkerSeg_append : ∀ (xs ys : List NameSeg),
+    hasSpecGrammarMarkerSeg (xs ++ ys) =
+      (hasSpecGrammarMarkerSeg xs || hasSpecGrammarMarkerSeg ys)
+  | [], _ => rfl
+  | .str s :: rest, ys => by
+    simp only [List.cons_append, hasSpecGrammarMarkerSeg,
+      hasSpecGrammarMarkerSeg_append rest ys, Bool.or_assoc]
+  | .num _ :: rest, ys => by
+    simp only [List.cons_append, hasSpecGrammarMarkerSeg,
+      hasSpecGrammarMarkerSeg_append rest ys]
+
+private theorem hasSpecGrammarMarkerSeg_reverse : ∀ (xs : List NameSeg),
+    hasSpecGrammarMarkerSeg xs.reverse = hasSpecGrammarMarkerSeg xs
+  | [] => rfl
+  | .str s :: rest => by
+    simp only [List.reverse_cons, hasSpecGrammarMarkerSeg_append,
+      hasSpecGrammarMarkerSeg_reverse rest, hasSpecGrammarMarkerSeg, Bool.or_false]
+    cases s == "_at_" <;> cases isSpecSeg s <;> simp
+  | .num n :: rest => by
+    simp only [List.reverse_cons, hasSpecGrammarMarkerSeg_append,
+      hasSpecGrammarMarkerSeg_reverse rest, hasSpecGrammarMarkerSeg, Bool.or_false]
+
+private theorem hasSpecSeg_stripNonKernelCompilerSuffixes (k : Name → Bool) :
+    ∀ (n : Name), hasSpecSeg (nameSegs n) = false →
+      hasSpecSeg (nameSegs (stripNonKernelCompilerSuffixes k n)) = false
+  | .anonymous, h => h
+  | .num _ _, h => h
+  | .str p s, h => by
+    unfold stripNonKernelCompilerSuffixes
+    split
+    · have hp : hasSpecSeg (nameSegs p) = false := by
+        simp only [nameSegs, hasSpecSeg_append, hasSpecSeg, Bool.or_false,
+          Bool.or_eq_false_iff] at h
+        exact h.1
+      exact hasSpecSeg_stripNonKernelCompilerSuffixes k p hp
+    · exact h
+
+private theorem hasSpecGrammarMarkerSeg_stripNonKernelCompilerSuffixes (k : Name → Bool) :
+    ∀ (n : Name), hasSpecGrammarMarkerSeg (nameSegs n) = false →
+      hasSpecGrammarMarkerSeg (nameSegs (stripNonKernelCompilerSuffixes k n)) = false
+  | .anonymous, h => h
+  | .num _ _, h => h
+  | .str p s, h => by
+    unfold stripNonKernelCompilerSuffixes
+    split
+    · have hp : hasSpecGrammarMarkerSeg (nameSegs p) = false := by
+        simp only [nameSegs, hasSpecGrammarMarkerSeg_append, hasSpecGrammarMarkerSeg,
+          Bool.or_false, Bool.or_eq_false_iff] at h
+        exact h.1
+      exact hasSpecGrammarMarkerSeg_stripNonKernelCompilerSuffixes k p hp
+    · exact h
+
+private theorem splitOuterSpec?_none_of_no_specSeg (n : Name)
+    (hNoSpec : hasSpecSeg (nameSegs n) = false) : splitOuterSpec? n = none := by
+  cases n with
+  | anonymous => rfl
+  | num _ _ => rfl
+  | str p s =>
+    have hs : isSpecSeg s = false := by
+      simp only [nameSegs, hasSpecSeg_append, hasSpecSeg, Bool.or_false,
+        Bool.or_eq_false_iff] at hNoSpec
+      exact hNoSpec.2
+    simp [splitOuterSpec?, hs]
+
+private theorem splitOuterSpec?_none_of_no_marker (n : Name)
+    (hPlain : hasSpecGrammarMarkerSeg (nameSegs n) = false) : splitOuterSpec? n = none := by
+  cases n with
+  | anonymous => rfl
+  | num _ _ => rfl
+  | str p s =>
+    have hs : isSpecSeg s = false := by
+      simp only [nameSegs, hasSpecGrammarMarkerSeg_append, hasSpecGrammarMarkerSeg,
+        Bool.or_false, Bool.or_eq_false_iff] at hPlain
+      exact hPlain.2.2
+    simp [splitOuterSpec?, hs]
+
+private theorem isValidSpecTreeAux_of_plain (k : Name → Bool) (fuel : Nat) (n : Name)
+    (hPlain : hasSpecGrammarMarkerSeg (nameSegs n) = false) :
+    isValidSpecTreeAux k (fuel + 1) n = true := by
+  have hCorePlain := hasSpecGrammarMarkerSeg_stripNonKernelCompilerSuffixes k n hPlain
+  unfold isValidSpecTreeAux
+  by_cases hK : k (stripNonKernelCompilerSuffixes k n) = true
+  · simp [hK, hCorePlain]
+  · simp [hK, splitOuterSpec?_none_of_no_marker _ hCorePlain, hCorePlain]
+
+private theorem hasStrPrefix_false_of_head_ne (s pfx : String) (c1 c2 : Char)
+    (r1 r2 : List Char) (hs : s.toList = c1 :: r1) (hp : pfx.toList = c2 :: r2)
+    (hne : c1 ≠ c2) : hasStrPrefix s pfx = false := by
+  unfold hasStrPrefix
+  rw [hs, hp]
+  simp only [List.isPrefixOf, Bool.and_eq_false_iff, beq_eq_false_iff_ne]
+  exact Or.inl hne.symm
+
+private theorem str_beq_false_of_head_ne (s t : String) (c1 c2 : Char)
+    (r1 r2 : List Char) (hs : s.toList = c1 :: r1) (ht : t.toList = c2 :: r2)
+    (hne : c1 ≠ c2) : (s == t) = false := by
+  cases hEq : (s == t)
+  · rfl
+  · have hEq' : s = t := eq_of_beq hEq
+    subst hEq'
+    rw [hs] at ht
+    injection ht with hHead
+    exact absurd hHead hne
+
+private theorem isSpecSeg_not_compilerSuffix (s : String) (hSpec : isSpecSeg s = true) :
+    isCompilerSuffixSeg s = false := by
+  unfold isSpecSeg at hSpec
+  split at hSpec
+  · next rest hList =>
+    have h1 := str_beq_false_of_head_ne s "_redArg" 's' '_' _ _ hList rfl (by decide)
+    have h2 := str_beq_false_of_head_ne s "_boxed" 's' '_' _ _ hList rfl (by decide)
+    have h3 := hasStrPrefix_false_of_head_ne s "_boxed_const_" 's' '_' _ _ hList rfl (by decide)
+    have h4 := str_beq_false_of_head_ne s "_lam" 's' '_' _ _ hList rfl (by decide)
+    have h5 := hasStrPrefix_false_of_head_ne s "_lam_" 's' '_' _ _ hList rfl (by decide)
+    have h6 := str_beq_false_of_head_ne s "_elam" 's' '_' _ _ hList rfl (by decide)
+    have h7 := hasStrPrefix_false_of_head_ne s "_elam_" 's' '_' _ _ hList rfl (by decide)
+    have h8 := hasStrPrefix_false_of_head_ne s "_elambda" 's' '_' _ _ hList rfl (by decide)
+    have h9 := str_beq_false_of_head_ne s "_closed" 's' '_' _ _ hList rfl (by decide)
+    have h10 := hasStrPrefix_false_of_head_ne s "_closed_" 's' '_' _ _ hList rfl (by decide)
+    have h11 := str_beq_false_of_head_ne s "_jp" 's' '_' _ _ hList rfl (by decide)
+    have h12 := hasStrPrefix_false_of_head_ne s "_jp_" 's' '_' _ _ hList rfl (by decide)
+    have h13 := hasStrPrefix_false_of_head_ne s "_cstage" 's' '_' _ _ hList rfl (by decide)
+    simp [isCompilerSuffixSeg, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13]
+  · cases hSpec
+
+private theorem splitRightmostBalancedAtAux_plain (depth : Nat) :
+    ∀ (revPlain acc revRest : List NameSeg),
+    hasSpecGrammarMarkerSeg revPlain = false →
+    splitRightmostBalancedAtAux depth acc (revPlain ++ revRest) =
+      splitRightmostBalancedAtAux depth (revPlain.reverse ++ acc) revRest
+  | [], acc, revRest, _ => by simp
+  | .str s :: rest, acc, revRest, hPlain => by
+    simp only [hasSpecGrammarMarkerSeg, Bool.or_eq_false_iff] at hPlain
+    rcases hPlain with ⟨⟨hNotAt, hNotSpec⟩, hRest⟩
+    simp only [List.cons_append, List.reverse_cons, List.append_assoc,
+      splitRightmostBalancedAtAux, hNotAt, hNotSpec, Bool.false_eq_true, ↓reduceIte]
+    exact splitRightmostBalancedAtAux_plain depth rest (.str s :: acc) revRest hRest
+  | .num n :: rest, acc, revRest, hPlain => by
+    simp only [hasSpecGrammarMarkerSeg] at hPlain
+    simp only [List.cons_append, List.reverse_cons, List.append_assoc,
+      splitRightmostBalancedAtAux]
+    exact splitRightmostBalancedAtAux_plain depth rest (.num n :: acc) revRest hPlain
+
+public theorem stripNonKernelCompilerSuffixes_stops_at_kernel
+    (isKernelConst : Name → Bool) (k : Name) (hKernel : isKernelConst k = true) :
+    stripNonKernelCompilerSuffixes isKernelConst k = k := by
+  cases k with
+  | anonymous => rfl
+  | num _ _ => rfl
+  | str p s => simp [stripNonKernelCompilerSuffixes, hKernel]
+
+public theorem stripNonKernelCompilerSuffixes_suffix_of_kernel
+    (isKernelConst : Name → Bool) (k : Name) (seg : String)
+    (hKernel : isKernelConst k = true)
+    (hSfx : isCompilerSuffixSeg seg = true)
+    (hNonKernel : isKernelConst (.str k seg) = false) :
+    stripNonKernelCompilerSuffixes isKernelConst (.str k seg) = k := by
+  unfold stripNonKernelCompilerSuffixes
+  simp only [hNonKernel, Bool.not_false, hSfx, Bool.and_self, ↓reduceIte]
+  exact stripNonKernelCompilerSuffixes_stops_at_kernel isKernelConst k hKernel
 
 public theorem isSpecVariantOf_of_lhs_spec (declName cand : Name)
     (callerSegs : List NameSeg) (specSeg : String)
     (hNonEmpty : (nameSegs declName).isEmpty = false)
+    (hDeclPlain : hasSpecGrammarMarkerSeg (nameSegs declName) = false)
+    (hCallerNonEmpty : callerSegs.isEmpty = false)
+    (hCallerPlain : hasSpecGrammarMarkerSeg callerSegs = false)
     (hCand : nameSegs cand = nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg])
     (hSpec : isSpecSeg specSeg = true) :
     isSpecVariantOf declName cand = true ∧ isCompiledVariantOf declName cand = true := by
-  have hLhs : specLhsMatches (nameSegs declName) (nameSegs cand) = true := by
-    unfold specLhsMatches
+  let inner := nameOfSegs (nameSegs declName ++ [.str "_at_"] ++ callerSegs)
+  have hCandEq : cand = .str inner specSeg := by
+    apply name_eq_of_nameSegs_eq
     rw [hCand]
-    have hAssoc : nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg] =
-        nameSegs declName ++ (.str "_at_" :: (callerSegs ++ [.str specSeg])) := by
-      simp [List.append_assoc]
-    rw [hAssoc, listStartsWithSegs_append, List.drop_left]
-    have hHas : hasSpecSeg (callerSegs ++ [.str specSeg]) = true :=
-      hasSpecSeg_append_right callerSegs [.str specSeg] (by simp [hasSpecSeg, hSpec])
-    simp [dropLeadingCompilerSegs, isCompilerSuffixSeg, hasStrPrefix, hHas]
+    simp [inner, nameSegs, nameSegs_nameOfSegs]
+  have hNotSfx := isSpecSeg_not_compilerSuffix specSeg hSpec
+  have hStrip : stripNonKernelCompilerSuffixes (fun _ => false) cand = .str inner specSeg := by
+    rw [hCandEq]
+    simp [stripNonKernelCompilerSuffixes, hNotSfx]
+  have hRevPlain : hasSpecGrammarMarkerSeg callerSegs.reverse = false := by
+    rw [hasSpecGrammarMarkerSeg_reverse]
+    exact hCallerPlain
+  have hSplitInner : splitRightmostBalancedAtAux 0 [] (nameSegs inner).reverse =
+      some (nameSegs declName, callerSegs) := by
+    have hInnerSegs : (nameSegs inner).reverse =
+        callerSegs.reverse ++ (.str "_at_" :: (nameSegs declName).reverse) := by
+      simp [inner, nameSegs_nameOfSegs, List.reverse_append, List.append_assoc]
+    rw [hInnerSegs, splitRightmostBalancedAtAux_plain 0 callerSegs.reverse [] _ hRevPlain]
+    simp [splitRightmostBalancedAtAux, hNonEmpty, hCallerNonEmpty]
+  have hSplit : splitOuterSpec? (.str inner specSeg) =
+      some (declName, nameOfSegs callerSegs, specSeg) := by
+    simp [splitOuterSpec?, hSpec, hSplitInner, nameOfSegs_nameSegs]
+  have hValidDecl : isValidSpecTreeAux (fun _ => false) 7 declName = true :=
+    isValidSpecTreeAux_of_plain _ 6 declName hDeclPlain
+  have hValidCaller : isValidSpecTreeAux (fun _ => false) 7 (nameOfSegs callerSegs) = true :=
+    isValidSpecTreeAux_of_plain _ 6 (nameOfSegs callerSegs) (by rw [nameSegs_nameOfSegs]; exact hCallerPlain)
+  have hDirect : isDirectVariantOfWith (fun _ => false) declName declName = true := by
+    simp [isDirectVariantOfWith, (nameEq_iff declName declName).mpr rfl]
   have hSpecOk : isSpecVariantOf declName cand = true := by
-    unfold isSpecVariantOf
-    simp [hNonEmpty, hLhs]
-  exact ⟨hSpecOk, by unfold isCompiledVariantOf; simp [hSpecOk]⟩
+    unfold isSpecVariantOf isSpecVariantOfWith isSpecVariantOfWithAux
+    simp only [hNonEmpty, Bool.false_eq_true, ↓reduceIte, hStrip, hSplit,
+      hValidDecl, hValidCaller, hDirect, Bool.true_or, Bool.and_self]
+  exact ⟨hSpecOk, by
+    unfold isCompiledVariantOf isCompiledVariantOfWith
+    have hW : isSpecVariantOfWith (fun _ => false) declName cand = true := hSpecOk
+    simp [hW]⟩
 
 public theorem isSpecVariantOf_of_nested_at (declName cand : Name)
-    (outerLhs callerSegs : List NameSeg) (specSeg : String)
+    (outerLhs innerCallerSegs : List NameSeg) (innerSpecSeg outerSpecSeg : String)
     (hNonEmpty : (nameSegs declName).isEmpty = false)
+    (hDeclPlain : hasSpecGrammarMarkerSeg (nameSegs declName) = false)
+    (hOuterNonEmpty : outerLhs.isEmpty = false)
+    (hOuterPlain : hasSpecGrammarMarkerSeg outerLhs = false)
+    (hCallerNonEmpty : innerCallerSegs.isEmpty = false)
+    (hCallerPlain : hasSpecGrammarMarkerSeg innerCallerSegs = false)
     (hCand : nameSegs cand =
-      outerLhs ++ [.str "_at_"] ++ nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg])
-    (hSpec : isSpecSeg specSeg = true) :
+      outerLhs ++ [.str "_at_"] ++ nameSegs declName ++ [.str "_at_"] ++
+        innerCallerSegs ++ [.str innerSpecSeg, .str outerSpecSeg])
+    (hInnerSpec : isSpecSeg innerSpecSeg = true)
+    (hOuterSpec : isSpecSeg outerSpecSeg = true) :
     isSpecVariantOf declName cand = true ∧ isCompiledVariantOf declName cand = true := by
-  have hRhsTail : specRhsMatchesAux (nameSegs declName)
-      (.str "_at_" :: (nameSegs declName ++ (.str "_at_" :: (callerSegs ++ [.str specSeg])))) =
-      true := by
-    unfold specRhsMatchesAux
-    have hHas : hasSpecSeg (callerSegs ++ [.str specSeg]) = true :=
-      hasSpecSeg_append_right callerSegs [.str specSeg] (by simp [hasSpecSeg, hSpec])
-    simp [listStartsWithSegs_append, specContextMatchAfterDecl,
-      dropLeadingCompilerSegs, isCompilerSuffixSeg, hasStrPrefix, hHas]
-  have hRhs : specRhsMatchesAux (nameSegs declName) (nameSegs cand) = true := by
+  let callerInner := nameOfSegs (nameSegs declName ++ [.str "_at_"] ++ innerCallerSegs)
+  let callerName : Name := .str callerInner innerSpecSeg
+  let outerInner := nameOfSegs (outerLhs ++ [.str "_at_"] ++ nameSegs callerName)
+  have hCandEq : cand = .str outerInner outerSpecSeg := by
+    apply name_eq_of_nameSegs_eq
     rw [hCand]
-    have hAssoc :
-        outerLhs ++ [.str "_at_"] ++ nameSegs declName ++ [.str "_at_"] ++ callerSegs ++ [.str specSeg] =
-        outerLhs ++ (.str "_at_" :: (nameSegs declName ++ (.str "_at_" :: (callerSegs ++ [.str specSeg])))) := by
-      simp [List.append_assoc]
-    rw [hAssoc]
-    exact specRhsMatchesAux_append_right (nameSegs declName) outerLhs _ hRhsTail
+    simp [outerInner, callerName, callerInner, nameSegs, nameSegs_nameOfSegs, List.append_assoc]
+  have hNotSfxOuter := isSpecSeg_not_compilerSuffix outerSpecSeg hOuterSpec
+  have hNotSfxInner := isSpecSeg_not_compilerSuffix innerSpecSeg hInnerSpec
+  have hStripOuter : stripNonKernelCompilerSuffixes (fun _ => false) cand =
+      .str outerInner outerSpecSeg := by
+    rw [hCandEq]
+    simp [stripNonKernelCompilerSuffixes, hNotSfxOuter]
+  have hStripCaller : stripNonKernelCompilerSuffixes (fun _ => false) callerName =
+      .str callerInner innerSpecSeg := by
+    simp [callerName, stripNonKernelCompilerSuffixes, hNotSfxInner]
+  have hRevCallerPlain : hasSpecGrammarMarkerSeg innerCallerSegs.reverse = false := by
+    rw [hasSpecGrammarMarkerSeg_reverse]; exact hCallerPlain
+  have hRevDeclPlain : hasSpecGrammarMarkerSeg (nameSegs declName).reverse = false := by
+    rw [hasSpecGrammarMarkerSeg_reverse]; exact hDeclPlain
+  have hSplitCallerInner : splitRightmostBalancedAtAux 0 [] (nameSegs callerInner).reverse =
+      some (nameSegs declName, innerCallerSegs) := by
+    have hSegs : (nameSegs callerInner).reverse =
+        innerCallerSegs.reverse ++ (.str "_at_" :: (nameSegs declName).reverse) := by
+      simp [callerInner, nameSegs_nameOfSegs, List.reverse_append, List.append_assoc]
+    rw [hSegs, splitRightmostBalancedAtAux_plain 0 innerCallerSegs.reverse [] _ hRevCallerPlain]
+    simp [splitRightmostBalancedAtAux, hNonEmpty, hCallerNonEmpty]
+  have hSplitCaller : splitOuterSpec? callerName =
+      some (declName, nameOfSegs innerCallerSegs, innerSpecSeg) := by
+    simp [callerName, splitOuterSpec?, hInnerSpec, hSplitCallerInner, nameOfSegs_nameSegs]
+  have hOuterAtBeq : (innerSpecSeg == "_at_") = false := by
+    cases hEq : (innerSpecSeg == "_at_")
+    · rfl
+    · have hS : innerSpecSeg = "_at_" := eq_of_beq hEq
+      subst hS
+      simp [isSpecSeg] at hInnerSpec
+  have hSplitOuterInner : splitRightmostBalancedAtAux 0 [] (nameSegs outerInner).reverse =
+      some (outerLhs, nameSegs callerName) := by
+    have hSegs : (nameSegs outerInner).reverse =
+        .str innerSpecSeg ::
+          (innerCallerSegs.reverse ++
+            (.str "_at_" :: ((nameSegs declName).reverse ++ (.str "_at_" :: outerLhs.reverse)))) := by
+      simp [outerInner, callerName, callerInner, nameSegs, nameSegs_nameOfSegs,
+        List.reverse_append, List.append_assoc]
+    rw [hSegs]
+    simp only [splitRightmostBalancedAtAux, hOuterAtBeq, Bool.false_eq_true, ↓reduceIte, hInnerSpec]
+    rw [splitRightmostBalancedAtAux_plain 1 innerCallerSegs.reverse [.str innerSpecSeg] _ hRevCallerPlain]
+    have h10 : ((1 : Nat) == 0) = false := rfl
+    simp only [splitRightmostBalancedAtAux, beq_self_eq_true, ↓reduceIte, h10,
+      Bool.false_eq_true, Nat.sub_self]
+    rw [splitRightmostBalancedAtAux_plain 0 (nameSegs declName).reverse _ _ hRevDeclPlain]
+    have hCallerSegsEq :
+        nameSegs declName ++ (.str "_at_" :: (innerCallerSegs ++ [.str innerSpecSeg])) =
+          nameSegs callerName := by
+      simp [callerName, callerInner, nameSegs, nameSegs_nameOfSegs, List.append_assoc]
+    have hCallerNonEmptyFull : (nameSegs callerName).isEmpty = false := by
+      simp [callerName, nameSegs]
+    simp only [splitRightmostBalancedAtAux, beq_self_eq_true, ↓reduceIte,
+      List.reverse_reverse, hCallerSegsEq, hOuterNonEmpty, hCallerNonEmptyFull,
+      Bool.or_self, Bool.false_eq_true]
+  have hSplitOuter : splitOuterSpec? (.str outerInner outerSpecSeg) =
+      some (nameOfSegs outerLhs, callerName, outerSpecSeg) := by
+    simp [splitOuterSpec?, hOuterSpec, hSplitOuterInner, nameOfSegs_nameSegs]
+  have hValidOuter : isValidSpecTreeAux (fun _ => false) 7 (nameOfSegs outerLhs) = true :=
+    isValidSpecTreeAux_of_plain _ 6 (nameOfSegs outerLhs) (by rw [nameSegs_nameOfSegs]; exact hOuterPlain)
+  have hValidDecl : isValidSpecTreeAux (fun _ => false) 6 declName = true :=
+    isValidSpecTreeAux_of_plain _ 5 declName hDeclPlain
+  have hValidInnerCaller : isValidSpecTreeAux (fun _ => false) 6 (nameOfSegs innerCallerSegs) = true :=
+    isValidSpecTreeAux_of_plain _ 5 (nameOfSegs innerCallerSegs)
+      (by rw [nameSegs_nameOfSegs]; exact hCallerPlain)
+  have hValidCaller : isValidSpecTreeAux (fun _ => false) 7 callerName = true := by
+    unfold isValidSpecTreeAux
+    simp only [hStripCaller, Bool.false_eq_true, ↓reduceIte]
+    change (match splitOuterSpec? callerName with
+      | some (callee, caller, _) =>
+        isValidSpecTreeAux (fun _ => false) 6 callee &&
+          isValidSpecTreeAux (fun _ => false) 6 caller
+      | none => !hasSpecGrammarMarkerSeg (nameSegs callerName)) = true
+    rw [hSplitCaller]
+    simp [hValidDecl, hValidInnerCaller]
+  have hDirect : isDirectVariantOfWith (fun _ => false) declName declName = true := by
+    simp [isDirectVariantOfWith, (nameEq_iff declName declName).mpr rfl]
+  have hSubCaller : isSpecVariantOfWithAux (fun _ => false) declName 7 callerName = true := by
+    unfold isSpecVariantOfWithAux
+    simp only [hStripCaller, Bool.false_eq_true, ↓reduceIte]
+    change (match splitOuterSpec? callerName with
+      | some (callee, caller, _) =>
+        isValidSpecTreeAux (fun _ => false) 6 callee &&
+        isValidSpecTreeAux (fun _ => false) 6 caller &&
+        (isDirectVariantOfWith (fun _ => false) declName callee ||
+          isDirectVariantOfWith (fun _ => false) declName caller ||
+          isSpecVariantOfWithAux (fun _ => false) declName 6 callee ||
+          isSpecVariantOfWithAux (fun _ => false) declName 6 caller)
+      | none => false) = true
+    rw [hSplitCaller]
+    simp [hValidDecl, hValidInnerCaller, hDirect]
   have hSpecOk : isSpecVariantOf declName cand = true := by
-    unfold isSpecVariantOf
-    simp [hNonEmpty, hRhs]
-  exact ⟨hSpecOk, by unfold isCompiledVariantOf; simp [hSpecOk]⟩
+    unfold isSpecVariantOf isSpecVariantOfWith isSpecVariantOfWithAux
+    simp only [hNonEmpty, Bool.false_eq_true, ↓reduceIte, hStripOuter, hSplitOuter,
+      hValidOuter, hValidCaller, hSubCaller, Bool.or_true, Bool.and_self]
+  exact ⟨hSpecOk, by
+    unfold isCompiledVariantOf isCompiledVariantOfWith
+    have hW : isSpecVariantOfWith (fun _ => false) declName cand = true := hSpecOk
+    simp [hW]⟩
+
+private theorem isAuditedSpecCallerInModAux_none (lu : CostedIRLookup)
+    (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) :
+    ∀ (fuel : Nat) (caller : Name),
+    isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowComb none false fuel caller =
+      false
+  | 0, _ => rfl
+  | fuel + 1, caller => by
+    have hModNone : ∀ d, isAuditedCostedDeclInMod auditedCosted none d = false := fun d => by
+      unfold isAuditedCostedDeclInMod
+      cases auditedCosted.get? d <;> rfl
+    unfold isAuditedSpecCallerInModAux
+    simp only [Bool.false_and, hModNone, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+    split
+    · rfl
+    · cases splitOuterSpec? (stripNonKernelCompilerSuffixes lu.isKernelConst caller) with
+      | none => rfl
+      | some val =>
+        rcases val with ⟨cCallee, cCaller, _⟩
+        dsimp only
+        rw [isAuditedSpecCallerInModAux_none lu auditedCosted entry ratchetOwner allowComb fuel cCaller]
+        simp
 
 public theorem isAuditedCostedTarget_rejects_nonCosted_clean_callee
     (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
     (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool) (target : Name)
     (hNotCombT : lu.isCostedCombinator target = false)
     (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
-    (hNotBaseSelf : AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 target) entry.declName = false)
+    (hNotBaseSelf : AcornArtifacts.nameEq
+      (stripNonKernelCompilerSuffixes lu.isKernelConst target) entry.declName = false)
     (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
     (hNotBaseAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target)
-      (stripCompilerSuffixesAux 8 target) = false)
+      (stripNonKernelCompilerSuffixes lu.isKernelConst target) = false)
     (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
     (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false)
     (hNoSpec : hasSpecSeg (nameSegs target) = false) :
     isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hBaseNoSpec := hasSpecSeg_stripNonKernelCompilerSuffixes lu.isKernelConst target hNoSpec
+  have hNoSplit := splitOuterSpec?_none_of_no_specSeg _ hBaseNoSpec
   unfold isAuditedCostedTarget
-  simp [hNotCombT, hNotExactSelf, hNotBaseSelf, hNotExactAud, hNotBaseAud,
-    hCleanEntry, hCleanOwner, hNoSpec]
+  simp only [hNotCombT, hNotExactSelf, hNotBaseSelf, hNotExactAud, hNotBaseAud,
+    hCleanEntry, hCleanOwner, Bool.or_self, Bool.and_false, Bool.false_and,
+    Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  · simp [hNoSplit]
 
 public theorem isAuditedCostedTarget_rejects_unaudited_kernel_const
     (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
@@ -2863,8 +3259,9 @@ public theorem isAuditedCostedTarget_rejects_unaudited_kernel_const
     (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
     (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
     isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hBase := stripNonKernelCompilerSuffixes_stops_at_kernel lu.isKernelConst target hKernel
   unfold isAuditedCostedTarget
-  simp [hKernel, hNotCombT, hNotExactSelf, hNotExactAud, hCleanEntry, hCleanOwner]
+  simp [hBase, hKernel, hNotCombT, hNotExactSelf, hNotExactAud, hCleanEntry, hCleanOwner]
 
 public theorem isAuditedCostedTarget_rejects_cross_module_self_suffix
     (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
@@ -2875,14 +3272,19 @@ public theorem isAuditedCostedTarget_rejects_cross_module_self_suffix
     (hNotCombT : lu.isCostedCombinator target = false)
     (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (some otherMod) target = false)
     (hNotBaseAud : isAuditedCostedDeclInMod auditedCosted (some otherMod)
-      (stripCompilerSuffixesAux 8 target) = false)
+      (stripNonKernelCompilerSuffixes lu.isKernelConst target) = false)
     (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
     (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false)
     (hNoSpec : hasSpecSeg (nameSegs target) = false) :
     isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hBaseNoSpec := hasSpecSeg_stripNonKernelCompilerSuffixes lu.isKernelConst target hNoSpec
+  have hNoSplit := splitOuterSpec?_none_of_no_specSeg _ hBaseNoSpec
   unfold isAuditedCostedTarget
-  simp [hOwner, hDiffMod, hNotCombT, hNotExactAud, hNotBaseAud,
-    hCleanEntry, hCleanOwner, hNoSpec]
+  simp only [hOwner, hDiffMod, hNotCombT, hNotExactAud, hNotBaseAud,
+    hCleanEntry, hCleanOwner, Bool.or_self, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  · simp [hNoSplit]
 
 public theorem isAuditedCostedTarget_rejects_missing_declOwnerMod
     (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
@@ -2892,22 +3294,21 @@ public theorem isAuditedCostedTarget_rejects_missing_declOwnerMod
     (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
     (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
     isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
-  have hModNone : ∀ d, isAuditedCostedDeclInMod auditedCosted none d = false := by
-    intro d
+  have hModNone : ∀ d, isAuditedCostedDeclInMod auditedCosted none d = false := fun d => by
     unfold isAuditedCostedDeclInMod
     cases auditedCosted.get? d <;> rfl
   unfold isAuditedCostedTarget
   simp only [hNoOwner, hNotCombT, hCleanEntry, hCleanOwner, hModNone,
-    Bool.false_and, Bool.and_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+    Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
   split
   · rfl
-  · split
-    · rfl
-    · split
-      · rfl
-      · split
-        · rfl
-        · simp
+  · cases splitOuterSpec? (stripNonKernelCompilerSuffixes lu.isKernelConst target) with
+    | none => rfl
+    | some val =>
+      rcases val with ⟨callee, caller, _⟩
+      dsimp only
+      rw [isAuditedSpecCallerInModAux_none]
+      simp
 
 public theorem isAuditedCostedTarget_rejects_combinator_suffix_spoof
     (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
@@ -2915,10 +3316,11 @@ public theorem isAuditedCostedTarget_rejects_combinator_suffix_spoof
     (_hCombBase : lu.isCostedCombinator (stripCompilerSuffixesAux 8 target) = true)
     (hNotCombT : lu.isCostedCombinator target = false)
     (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
-    (hNotBaseSelf : AcornArtifacts.nameEq (stripCompilerSuffixesAux 8 target) entry.declName = false)
+    (hNotBaseSelf : AcornArtifacts.nameEq
+      (stripNonKernelCompilerSuffixes lu.isKernelConst target) entry.declName = false)
     (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
     (hNotBaseAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target)
-      (stripCompilerSuffixesAux 8 target) = false)
+      (stripNonKernelCompilerSuffixes lu.isKernelConst target) = false)
     (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
     (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false)
     (hNoSpec : hasSpecSeg (nameSegs target) = false) :
@@ -2926,6 +3328,188 @@ public theorem isAuditedCostedTarget_rejects_combinator_suffix_spoof
   isAuditedCostedTarget_rejects_nonCosted_clean_callee lu auditedCosted entry ratchetOwner
     allowComb target hNotCombT hNotExactSelf hNotBaseSelf hNotExactAud hNotBaseAud
     hCleanEntry hCleanOwner hNoSpec
+
+public theorem isAuditedCostedTarget_rejects_kernel_const_compiler_aux
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool)
+    (k target : Name)
+    (hKernel : lu.isKernelConst k = true)
+    (hStrip : stripNonKernelCompilerSuffixes lu.isKernelConst target = k)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotKSelf : AcornArtifacts.nameEq k entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hNotKAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) k = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  unfold isAuditedCostedTarget
+  simp [hStrip, hKernel, hNotCombT, hNotExactSelf, hNotKSelf,
+    hNotExactAud, hNotKAud, hCleanEntry, hCleanOwner]
+
+public theorem isAuditedCostedTarget_rejects_specialized_kernel_const_lhs
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool)
+    (target specCore callee caller k : Name) (specSeg : String)
+    (hStripT : stripNonKernelCompilerSuffixes lu.isKernelConst target = specCore)
+    (hSplit : splitOuterSpec? specCore = some (callee, caller, specSeg))
+    (hStripCallee : stripNonKernelCompilerSuffixes lu.isKernelConst callee = k)
+    (hKernelK : lu.isKernelConst k = true)
+    (hNotLhsK : isAuditedCostedLhs lu auditedCosted entry ratchetOwner allowComb k = false)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotCoreSelf : AcornArtifacts.nameEq specCore entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hNotCoreAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) specCore = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hCalleeFalse :
+      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowComb 8 callee = false := by
+    unfold isAuditedSpecCalleeAux
+    simp [hStripCallee, hNotLhsK, hKernelK]
+  unfold isAuditedCostedTarget
+  simp only [hStripT, hNotCombT, hNotExactSelf, hNotCoreSelf, hNotExactAud, hNotCoreAud,
+    hCleanEntry, hCleanOwner, Bool.or_self, Bool.and_false, Bool.false_and,
+    Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  · simp [hSplit, hCalleeFalse]
+
+public theorem isAuditedCostedTarget_rejects_post_spec_trailing_segment
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool)
+    (target parent : Name) (tailSeg : String)
+    (hStripT : stripNonKernelCompilerSuffixes lu.isKernelConst target = .str parent tailSeg)
+    (hNotSpec : isSpecSeg tailSeg = false)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotBaseSelf : AcornArtifacts.nameEq (.str parent tailSeg) entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hNotBaseAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target)
+      (.str parent tailSeg) = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hNoSplit : splitOuterSpec? (.str parent tailSeg) = none := by
+    simp [splitOuterSpec?, hNotSpec]
+  unfold isAuditedCostedTarget
+  simp only [hStripT, hNotCombT, hNotExactSelf, hNotBaseSelf, hNotExactAud, hNotBaseAud,
+    hCleanEntry, hCleanOwner, Bool.or_self, Bool.and_false, Bool.false_and,
+    Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  · simp [hNoSplit]
+
+public theorem isAuditedCostedTarget_rejects_nested_at_non_spec_callee
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool)
+    (target specCore callee caller calleeParent : Name) (specSeg calleeTail : String)
+    (hStripT : stripNonKernelCompilerSuffixes lu.isKernelConst target = specCore)
+    (hSplit : splitOuterSpec? specCore = some (callee, caller, specSeg))
+    (hStripCallee : stripNonKernelCompilerSuffixes lu.isKernelConst callee =
+      .str calleeParent calleeTail)
+    (hNotSpecTail : isSpecSeg calleeTail = false)
+    (hNotLhs : isAuditedCostedLhs lu auditedCosted entry ratchetOwner allowComb
+      (.str calleeParent calleeTail) = false)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotCoreSelf : AcornArtifacts.nameEq specCore entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hNotCoreAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) specCore = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hCalleeNoSplit : splitOuterSpec? (.str calleeParent calleeTail) = none := by
+    simp [splitOuterSpec?, hNotSpecTail]
+  have hCalleeFalse :
+      isAuditedSpecCalleeAux lu auditedCosted entry ratchetOwner allowComb 8 callee = false := by
+    unfold isAuditedSpecCalleeAux
+    simp only [hStripCallee, hNotLhs, Bool.false_eq_true, ↓reduceIte]
+    split
+    · rfl
+    · simp [hCalleeNoSplit]
+  unfold isAuditedCostedTarget
+  simp only [hStripT, hNotCombT, hNotExactSelf, hNotCoreSelf, hNotExactAud, hNotCoreAud,
+    hCleanEntry, hCleanOwner, Bool.or_self, Bool.and_false, Bool.false_and,
+    Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  · simp [hSplit, hCalleeFalse]
+
+public theorem isAuditedCostedTarget_rejects_unaudited_kernel_const_spec_caller
+    (lu : CostedIRLookup) (auditedCosted : Std.TreeMap Name Name nameCmp)
+    (entry : CostedDeclAudit) (ratchetOwner : Name) (allowComb : Bool)
+    (target specCore callee caller k : Name) (specSeg : String)
+    (hStripT : stripNonKernelCompilerSuffixes lu.isKernelConst target = specCore)
+    (hSplit : splitOuterSpec? specCore = some (callee, caller, specSeg))
+    (hStripCaller : stripNonKernelCompilerSuffixes lu.isKernelConst caller = k)
+    (hKernelK : lu.isKernelConst k = true)
+    (hNotCallerSelf : AcornArtifacts.nameEq caller entry.declName = false)
+    (hNotKSelf : AcornArtifacts.nameEq k entry.declName = false)
+    (hNotCallerAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) caller = false)
+    (hNotKAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) k = false)
+    (hNotCombT : lu.isCostedCombinator target = false)
+    (hNotExactSelf : AcornArtifacts.nameEq target entry.declName = false)
+    (hNotCoreSelf : AcornArtifacts.nameEq specCore entry.declName = false)
+    (hNotExactAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) target = false)
+    (hNotCoreAud : isAuditedCostedDeclInMod auditedCosted (lu.declOwnerMod? target) specCore = false)
+    (hCleanEntry : isLegacyCostedDeclPrefix entry.declName = false)
+    (hCleanOwner : isLegacyCostedDeclPrefix ratchetOwner = false) :
+    isAuditedCostedTarget lu auditedCosted entry ratchetOwner allowComb target = false := by
+  have hCallerFalse : ∀ sm,
+      isAuditedSpecCallerInModAux lu auditedCosted entry ratchetOwner allowComb
+        (lu.declOwnerMod? target) sm 8 caller = false := fun sm => by
+    unfold isAuditedSpecCallerInModAux
+    simp [hStripCaller, hNotCallerSelf, hNotKSelf, hNotCallerAud, hNotKAud, hKernelK]
+  unfold isAuditedCostedTarget
+  simp only [hStripT, hNotCombT, hNotExactSelf, hNotCoreSelf, hNotExactAud, hNotCoreAud,
+    hCleanEntry, hCleanOwner, Bool.or_self, Bool.and_false, Bool.false_and,
+    Bool.false_eq_true, ↓reduceIte]
+  split
+  · rfl
+  · simp [hSplit, hCallerFalse]
+
+public theorem isCompiledVariantOfWith_rejects_kernel_const_compiler_aux
+    (isKernelConst : Name → Bool) (declName k cand : Name)
+    (hKernel : isKernelConst k = true)
+    (hStrip : stripNonKernelCompilerSuffixes isKernelConst cand = k)
+    (hNotExact : AcornArtifacts.nameEq cand declName = false)
+    (hNotK : AcornArtifacts.nameEq k declName = false) :
+    isCompiledVariantOfWith isKernelConst declName cand = false := by
+  unfold isCompiledVariantOfWith isDirectVariantOfWith isSpecVariantOfWith
+  simp only [hNotExact, hStrip, hNotK, Bool.or_self, Bool.false_or]
+  split
+  · rfl
+  · unfold isSpecVariantOfWithAux
+    simp [hStrip, hKernel]
+
+public theorem isSpecVariantOfWith_rejects_malformed_nested_callee
+    (isKernelConst : Name → Bool) (declName cand specCore callee caller calleeParent : Name)
+    (specSeg calleeTail : String)
+    (hStripCand : stripNonKernelCompilerSuffixes isKernelConst cand = specCore)
+    (hSplit : splitOuterSpec? specCore = some (callee, caller, specSeg))
+    (hStripCallee : stripNonKernelCompilerSuffixes isKernelConst callee =
+      .str calleeParent calleeTail)
+    (hNotSpecTail : isSpecSeg calleeTail = false)
+    (hHasMarker : hasSpecGrammarMarkerSeg (nameSegs (.str calleeParent calleeTail)) = true) :
+    isSpecVariantOfWith isKernelConst declName cand = false := by
+  have hCalleeNoSplit : splitOuterSpec? (.str calleeParent calleeTail) = none := by
+    simp [splitOuterSpec?, hNotSpecTail]
+  have hInvalidCallee : isValidSpecTreeAux isKernelConst 7 callee = false := by
+    unfold isValidSpecTreeAux
+    simp only [hStripCallee]
+    split
+    · simp [hHasMarker]
+    · simp [hCalleeNoSplit, hHasMarker]
+  unfold isSpecVariantOfWith
+  split
+  · rfl
+  · unfold isSpecVariantOfWithAux
+    simp only [hStripCand]
+    split
+    · rfl
+    · simp [hSplit, hInvalidCallee]
 
 public theorem verifyCostedDeclIR_rejects_unaudited_intra_callee_fap
     (lu : CostedIRLookup) (entry : CostedDeclAudit)
@@ -3042,7 +3626,7 @@ public theorem verifyCostedDeclIR_empty_primaries_still_checks_variants
     (hEmptyPrim : resolvePrimaryIRNames lu entry.declName = [])
     (hInline : lu.isInlineCompiledPrimitive entry.declName = true)
     (hMod : lu.moduleDecls entry.mod = some #[badVar])
-    (hVar : isCompiledVariantOf entry.declName (irDeclName badVar) = true)
+    (hVar : isCompiledVariantOfWith lu.isKernelConst entry.declName (irDeclName badVar) = true)
     (hCustVar : lu.hasForbiddenCustomLowering (irDeclName badVar) = true) :
     (verifyCostedDeclIR lu entry budgetOf fnFuel auditedCosted).isOk = false := by
   unfold verifyCostedDeclIR

@@ -1229,4 +1229,209 @@ public theorem selfCheck_costedIR_f1_target_spoofing_closures :
       true := by
   decide
 
+public theorem selfCheck_costedIR_prefix_and_spec_grammar_closures :
+    let dSelfLamRedArg := mkFDecl `Acorn.Or3.step1._lam_99._redArg
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.step1._lam_99._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dOtherAud := mkFDecl `Acorn.Or3.otherAudited
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dOtherAudLamRedArg := mkFDecl `Acorn.Or3.otherAudited._lam_99._redArg
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited._lam_99._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let kSpecSpoof : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step1Spec", .str "spec_99"]
+    let kSpecSpoofRedArg : Name := .str kSpecSpoof "_redArg"
+    let dKSpecSpoofRedArg := mkFDecl kSpecSpoofRedArg
+      (.vdecl (mkVar 1) .object (.fap kSpecSpoofRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let combLamSpecRedArg : Name :=
+      nameOfSegs [.str "Acorn", .str "CostedWith", .str "foldl", .str "_lam_99", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step2Comb", .str "spec_0", .str "_redArg"]
+    let dCombLamSpecRedArg := mkFDecl combLamSpecRedArg
+      (.vdecl (mkVar 1) .object (.fap combLamSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let listMapLamSpecRedArg : Name :=
+      nameOfSegs [.str "List", .str "map", .str "_lam_99", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step2List", .str "spec_0", .str "_redArg"]
+    let dListMapLamSpecRedArg := mkFDecl listMapLamSpecRedArg
+      (.vdecl (mkVar 1) .object (.fap listMapLamSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let combLamMultiSpecRedArg : Name :=
+      nameOfSegs [.str "Acorn", .str "CostedWith", .str "foldl", .str "_lam_99", .str "_redArg",
+        .str "_at_", .str "Acorn", .str "Or3", .str "step2Comb", .str "spec_0", .str "_redArg"]
+    let evilHelperRedArg : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step3", .str "spec_0", .str "evilHelper", .str "_redArg"]
+    let dEvilHelperRedArg := mkFDecl evilHelperRedArg
+      (.vdecl (mkVar 1) .object (.fap evilHelperRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let evilNestedSpecRedArg : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step4", .str "spec_0", .str "evilSpec", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step4", .str "spec_0", .str "_redArg"]
+    let dEvilNestedSpecRedArg := mkFDecl evilNestedSpecRedArg
+      (.vdecl (mkVar 1) .object (.fap evilNestedSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let spoofCallerSpecRedArg : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step5", .str "_lam_99", .str "spec_0", .str "_redArg"]
+    let dSpoofCallerSpecRedArg := mkFDecl spoofCallerSpecRedArg
+      (.vdecl (mkVar 1) .object (.fap spoofCallerSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep1 := mkFDecl `Acorn.Or3.step1
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.step1._lam_99._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep1Aud := mkFDecl `Acorn.Or3.step1Aud
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.otherAudited._lam_99._redArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep1Spec := mkFDecl `Acorn.Or3.step1Spec
+      (.vdecl (mkVar 1) .object (.fap kSpecSpoofRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep2Comb := mkFDecl `Acorn.Or3.step2Comb
+      (.vdecl (mkVar 1) .object (.fap combLamSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep2List := mkFDecl `Acorn.Or3.step2List
+      (.vdecl (mkVar 1) .object (.fap listMapLamSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep3 := mkFDecl `Acorn.Or3.step3
+      (.vdecl (mkVar 1) .object (.fap evilHelperRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep4 := mkFDecl `Acorn.Or3.step4
+      (.vdecl (mkVar 1) .object (.fap evilNestedSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStep5 := mkFDecl `Acorn.Or3.step5
+      (.vdecl (mkVar 1) .object (.fap spoofCallerSpecRedArg #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let goodRightNested : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "otherAudited", .str "_at_",
+        .str "Acorn", .str "Or3", .str "stepGood", .str "spec_0", .str "spec_1", .str "_redArg"]
+    let dGoodRightNested := mkFDecl goodRightNested
+      (.vdecl (mkVar 1) .object (.fap goodRightNested #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let goodLeftNested : Name :=
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "otherAudited", .str "spec_0", .str "_at_",
+        .str "Acorn", .str "Or3", .str "stepGood", .str "spec_1", .str "_redArg"]
+    let dGoodLeftNested := mkFDecl goodLeftNested
+      (.vdecl (mkVar 1) .object (.fap goodLeftNested #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let goodCombNested : Name :=
+      nameOfSegs [.str "List", .str "mapTR", .str "loop", .str "_at_",
+        .str "Acorn", .str "CostedWith", .str "map", .str "_at_",
+        .str "Acorn", .str "Or3", .str "stepGood", .str "spec_0", .str "spec_1", .str "_redArg"]
+    let dGoodCombNested := mkFDecl goodCombNested
+      (.vdecl (mkVar 1) .object (.fap goodCombNested #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dGoodSelfLamBoxed := mkFDecl `Acorn.Or3.stepGood._lam_0._boxed
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepGood #[.var (mkVar 0)])
+        (.ret (.var (mkVar 1))))
+    let dStepGood := mkFDecl `Acorn.Or3.stepGood
+      (.vdecl (mkVar 1) .object (.fap `Acorn.Or3.stepGood._lam_0._boxed #[.var (mkVar 0)])
+        (.vdecl (mkVar 2) .object (.fap goodRightNested #[.var (mkVar 1)])
+          (.vdecl (mkVar 3) .object (.fap goodLeftNested #[.var (mkVar 2)])
+            (.vdecl (mkVar 4) .object (.fap goodCombNested #[.var (mkVar 3)])
+              (.ret (.var (mkVar 4)))))))
+    let decls := [
+      (`Acorn.Or3.step1._lam_99._redArg, dSelfLamRedArg),
+      (`Acorn.Or3.otherAudited, dOtherAud),
+      (`Acorn.Or3.otherAudited._lam_99._redArg, dOtherAudLamRedArg),
+      (kSpecSpoofRedArg, dKSpecSpoofRedArg),
+      (combLamSpecRedArg, dCombLamSpecRedArg),
+      (listMapLamSpecRedArg, dListMapLamSpecRedArg),
+      (evilHelperRedArg, dEvilHelperRedArg),
+      (evilNestedSpecRedArg, dEvilNestedSpecRedArg),
+      (spoofCallerSpecRedArg, dSpoofCallerSpecRedArg),
+      (`Acorn.Or3.step1, dStep1),
+      (`Acorn.Or3.step1Aud, dStep1Aud),
+      (`Acorn.Or3.step1Spec, dStep1Spec),
+      (`Acorn.Or3.step2Comb, dStep2Comb),
+      (`Acorn.Or3.step2List, dStep2List),
+      (`Acorn.Or3.step3, dStep3),
+      (`Acorn.Or3.step4, dStep4),
+      (`Acorn.Or3.step5, dStep5),
+      (goodRightNested, dGoodRightNested),
+      (goodLeftNested, dGoodLeftNested),
+      (goodCombNested, dGoodCombNested),
+      (`Acorn.Or3.stepGood._lam_0._boxed, dGoodSelfLamBoxed),
+      (`Acorn.Or3.stepGood, dStepGood)
+    ]
+    let intra := decls.map Prod.fst
+    let modDecls := [(`Acorn.Or3, #[dSelfLamRedArg, dOtherAud, dOtherAudLamRedArg,
+      dKSpecSpoofRedArg, dCombLamSpecRedArg, dListMapLamSpecRedArg, dEvilHelperRedArg,
+      dEvilNestedSpecRedArg, dSpoofCallerSpecRedArg, dStep1, dStep1Aud, dStep1Spec,
+      dStep2Comb, dStep2List, dStep3, dStep4, dStep5, dGoodRightNested, dGoodLeftNested,
+      dGoodCombNested, dGoodSelfLamBoxed, dStepGood])]
+    let kernelConsts := [
+      `Acorn.Or3.step1,
+      `Acorn.Or3.step1._lam_99,
+      `Acorn.Or3.otherAudited,
+      `Acorn.Or3.otherAudited._lam_99,
+      `Acorn.Or3.step1Aud,
+      `Acorn.Or3.step1Spec,
+      kSpecSpoof,
+      `Acorn.CostedWith.foldl,
+      `Acorn.CostedWith.foldl._lam_99,
+      `List.map,
+      `List.map._lam_99,
+      `Acorn.Or3.step2Comb,
+      `Acorn.Or3.step2List,
+      `Acorn.Or3.step3,
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step3", .str "spec_0", .str "evilHelper"],
+      `Acorn.Or3.step4,
+      nameOfSegs [.str "Bind", .str "bind", .str "_at_",
+        .str "Acorn", .str "Or3", .str "step4", .str "spec_0", .str "evilSpec"],
+      `Acorn.Or3.step5,
+      `Acorn.Or3.step5._lam_99,
+      `Acorn.Or3.stepGood
+    ]
+    let lu := mkLookup decls intra modDecls
+      (fun n _ => .ok (.fnVerified (formatName n)))
+      [] [] [] [] []
+      [`Acorn.CostedWith.foldl, `Acorn.CostedWith.map]
+      kernelConsts
+    let luNoKernel : CostedIRLookup := { lu with isKernelConst := fun _ => false }
+    let audited : Std.TreeMap Name Name nameCmp :=
+      ({} : Std.TreeMap Name Name nameCmp).insert `Acorn.Or3.otherAudited `Acorn.Or3
+    let mkStep (n : Name) (combCalls : Nat := 1) : CostedDeclAudit := {
+      mod := `Acorn.Or3, bucket := .primitivesExec, declName := n,
+      returnsCosted := true, opHelpers := #[], counts := { combinatorCalls := combCalls }
+    }
+    isSpecSeg "spec_0" = true ∧
+    isSpecSeg "spec_12" = true ∧
+    isSpecSeg "spec_" = false ∧
+    isSpecSeg "spec_evil" = false ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.step1 `Acorn.Or3.step1._lam_99._redArg =
+      false ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.step1Spec kSpecSpoofRedArg = false ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.step3 evilHelperRedArg = false ∧
+    isCompiledVariantOfWith luNoKernel.isKernelConst `Acorn.Or3.step3 evilHelperRedArg = false ∧
+    isCompiledVariantOfWith lu.isKernelConst `Acorn.Or3.step4 evilNestedSpecRedArg = false ∧
+    isCompiledVariantOfWith luNoKernel.isKernelConst `Acorn.Or3.step4 evilNestedSpecRedArg =
+      false ∧
+    isAuditedCostedTarget lu audited (mkStep `Acorn.Or3.step2Comb) `Acorn.Or3.step2Comb true
+      combLamMultiSpecRedArg = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step1) opHelperBudgetFor 64 audited).isOk = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step1Aud) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step1Spec) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step2Comb) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step2List) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step3) opHelperBudgetFor 64 audited).isOk = false ∧
+    (verifyCostedDeclIR luNoKernel (mkStep `Acorn.Or3.step3) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step4) opHelperBudgetFor 64 audited).isOk = false ∧
+    (verifyCostedDeclIR luNoKernel (mkStep `Acorn.Or3.step4) opHelperBudgetFor 64 audited).isOk =
+      false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.step5) opHelperBudgetFor 64 audited).isOk = false ∧
+    (verifyCostedDeclIR lu (mkStep `Acorn.Or3.stepGood) opHelperBudgetFor 64 audited).isOk =
+      true := by
+  decide
+
 end AcornNativeRuntimeResources
